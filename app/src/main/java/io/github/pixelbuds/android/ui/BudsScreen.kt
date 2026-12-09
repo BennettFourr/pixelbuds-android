@@ -19,13 +19,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoMode
 import androidx.compose.material.icons.rounded.Bluetooth
+import androidx.compose.material.icons.rounded.BluetoothAudio
 import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.HeadsetMic
 import androidx.compose.material.icons.rounded.Hearing
-import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.NoiseAware
 import androidx.compose.material.icons.rounded.NoiseControlOff
 import androidx.compose.material.icons.rounded.RecordVoiceOver
@@ -72,7 +71,6 @@ import io.github.pixelbuds.android.BudsState
 import io.github.pixelbuds.android.Link
 import io.github.pixelbuds.android.R
 import io.github.pixelbuds.android.ancLabel
-import io.github.pixelbuds.android.audio.AudioMode
 import io.github.pixelbuds.android.maestro.AncState
 import io.github.pixelbuds.android.maestro.Battery
 import io.github.pixelbuds.android.maestro.BatteryCell
@@ -81,14 +79,14 @@ import io.github.pixelbuds.android.maestro.SettingValue
 class BudsActions(
     val setAnc: (AncState) -> Unit,
     val write: (SettingValue) -> Unit,
-    val setAudioMode: (AudioMode) -> Unit,
+    val openBudsSettings: () -> Unit,
     val grantPermission: () -> Unit,
     val openBluetoothSettings: () -> Unit,
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun BudsScreen(state: BudsState, audioMode: AudioMode, actions: BudsActions) {
+fun BudsScreen(state: BudsState, actions: BudsActions) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val link = state.link
     Scaffold(
@@ -115,7 +113,7 @@ fun BudsScreen(state: BudsState, audioMode: AudioMode, actions: BudsActions) {
             label = "connected",
         ) { connected ->
             if (connected) {
-                Controls(state, audioMode, actions, padding)
+                Controls(state, actions, padding)
             } else {
                 Status(link, actions, padding)
             }
@@ -203,7 +201,7 @@ private fun ShapedIcon(icon: ImageVector, shape: androidx.compose.ui.graphics.Sh
 }
 
 @Composable
-private fun Controls(state: BudsState, audioMode: AudioMode, actions: BudsActions, padding: PaddingValues) {
+private fun Controls(state: BudsState, actions: BudsActions, padding: PaddingValues) {
     LazyColumn(
         contentPadding = PaddingValues(
             start = 16.dp,
@@ -215,7 +213,7 @@ private fun Controls(state: BudsState, audioMode: AudioMode, actions: BudsAction
     ) {
         state.battery?.let { b -> item("battery") { BatteryRow(b) } }
         item("anc") { NoiseControl(state.settings.anc, actions.setAnc) }
-        item("audio") { AudioModeCard(audioMode, actions.setAudioMode) }
+        state.leAudio?.let { on -> item("le-audio") { LeAudioRow(on, actions.openBudsSettings) } }
         item("settings-title") { SectionTitle(R.string.section_settings) }
         item("settings") { SettingsGroup(state.settings, actions.write) }
     }
@@ -324,33 +322,39 @@ private fun NoiseControl(current: AncState?, onSelect: (AncState) -> Unit) {
     }
 }
 
+/**
+ * LE Audio on/off for the buds. Android only lets the system Settings app
+ * change it, so the switch shows the real state and tapping the row opens
+ * the buds' Bluetooth settings.
+ */
 @Composable
-private fun AudioModeCard(mode: AudioMode, onSelect: (AudioMode) -> Unit) {
-    ControlCard(
-        title = R.string.section_audio,
-        subtitle = null,
-        description = when (mode) {
-            AudioMode.HighQuality -> R.string.audio_hq_desc
-            AudioMode.Headset -> R.string.audio_headset_desc
-        },
+private fun LeAudioRow(on: Boolean, openSettings: () -> Unit) {
+    Surface(
+        onClick = openSettings,
+        shape = RoundedCornerShape(28.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        ConnectedToggleRow(
-            options = AudioMode.entries,
-            selected = mode,
-            icon = {
-                when (it) {
-                    AudioMode.HighQuality -> Icons.Rounded.HighQuality
-                    AudioMode.Headset -> Icons.Rounded.HeadsetMic
-                }
+        ListItem(
+            leadingContent = { Icon(Icons.Rounded.BluetoothAudio, contentDescription = null) },
+            supportingContent = {
+                Text(stringResource(if (on) R.string.le_audio_on else R.string.le_audio_off))
             },
-            label = {
-                when (it) {
-                    AudioMode.HighQuality -> R.string.audio_hq
-                    AudioMode.Headset -> R.string.audio_headset
-                }
+            trailingContent = {
+                Switch(
+                    checked = on,
+                    onCheckedChange = null,
+                    thumbContent = if (on) {
+                        { Icon(Icons.Rounded.Check, null, Modifier.size(SwitchDefaults.IconSize)) }
+                    } else {
+                        null
+                    },
+                )
             },
-            onSelect = onSelect,
-        )
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        ) {
+            Text(stringResource(R.string.le_audio))
+        }
     }
 }
 

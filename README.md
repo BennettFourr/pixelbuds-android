@@ -1,12 +1,11 @@
 # Pixel Buds Control (Android)
 
 An unofficial Android app for Google Pixel Buds Pro / Pro 2. It's the Android
-sibling of [cosmic-applet-pixelbuds](https://github.com/BennettFourr/cosmic-applet-pixelbuds)
-and has the same features:
+sibling of [cosmic-applet-pixelbuds](https://github.com/BennettFourr/cosmic-applet-pixelbuds):
 
 - **Battery** for the left bud, right bud and case, with charging state
 - **Noise control:** noise cancellation, adaptive, transparency, off
-- **Audio mode:** high-quality playback, or headset mode with the buds' mic on
+- **LE Audio:** shows whether the buds are using LE Audio, and opens their Bluetooth settings to switch it
 - **Settings:** in-ear detection, conversation detection, multipoint, touch controls
 - **Quick Settings tile:** shows the mode and battery; tap it to cycle noise control
   through the modes in your buds' touch-and-hold cycle (the phone version of
@@ -33,14 +32,13 @@ another device.
 - Android 12 (API 31) or newer
 - Pixel Buds Pro or Pixel Buds Pro 2, paired with the phone
 
-## Audio mode on Android
+## LE Audio
 
-Android has no public API for choosing a Bluetooth profile. Headset mode works
-the way call apps do it: a small foreground service puts audio in
-communication mode and routes it to the buds' Bluetooth SCO link (mic on,
-call-quality audio). A notification shows while it's on; switching back to
-high quality, or tapping **Switch to high quality** in the notification, stops
-the service and audio returns to A2DP.
+Android only lets the system Settings app turn LE Audio on or off for a
+device; regular apps can't get the permission. So the LE Audio switch in the
+app shows the real state, and tapping it opens the buds' own page in
+Bluetooth settings, where the LE audio switch is. The app also finds buds
+connected over LE Audio, not just classic Bluetooth.
 
 ## Build
 

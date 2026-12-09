@@ -44,11 +44,9 @@
     <string name="anc_off_desc">No noise cancellation or transparency.</string>
     <string name="anc_unknown_desc">Reading the current mode…</string>
 
-    <string name="section_audio">Audio mode</string>
-    <string name="audio_hq">High quality</string>
-    <string name="audio_headset">Headset + mic</string>
-    <string name="audio_hq_desc">Best audio quality. The buds\' mic is off; apps use the phone\'s mic.</string>
-    <string name="audio_headset_desc">The buds\' mic is on for calls and recording. Audio both ways drops to call quality.</string>
+    <string name="le_audio">LE Audio</string>
+    <string name="le_audio_on">On. Tap to change it in Bluetooth settings</string>
+    <string name="le_audio_off">Off, using classic Bluetooth. Tap to change it in Bluetooth settings</string>
 
     <string name="section_settings">Settings</string>
     <string name="in_ear">In-ear detection</string>
@@ -60,8 +58,4 @@
     <string name="touch">Touch controls</string>
     <string name="touch_desc">Tap and swipe on the buds</string>
 
-    <string name="headset_channel">Headset mode</string>
-    <string name="headset_active">Buds mic is on</string>
-    <string name="headset_active_text">Audio is in headset mode (lower quality).</string>
-    <string name="switch_to_high_quality">Switch to high quality</string>
 </resources>

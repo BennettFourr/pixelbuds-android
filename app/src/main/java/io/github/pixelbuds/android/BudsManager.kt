@@ -9,6 +9,7 @@ import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothSocket
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import io.github.pixelbuds.android.maestro.AncGestureLoop
 import io.github.pixelbuds.android.maestro.AncState
@@ -68,6 +69,8 @@ data class BudsState(
     val link: Link = Link.Searching,
     val battery: Battery? = null,
     val settings: BudsSettings = BudsSettings(),
+    /** Whether the buds are connected over LE Audio; null until known or before Android 13. */
+    val leAudio: Boolean? = null,
 )
 
 /**
@@ -80,6 +83,7 @@ object BudsManager {
     private const val TAG = "BudsManager"
     private const val RETRY_MS = 5_000L
     private const val LINGER_MS = 15_000L
+    private const val LE_AUDIO_POLL_MS = 3_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(BudsState())
@@ -208,6 +212,7 @@ object BudsManager {
             _state.update { it.copy(settings = settings) }
 
             launch { svc.battery().collect { b -> _state.update { it.copy(battery = b) } } }
+            launch { watchLeAudio(address) }
             launch {
                 svc.settingsChanges().collect { v -> _state.update { it.copy(settings = it.settings.apply(v)) } }
             }
@@ -222,7 +227,23 @@ object BudsManager {
         }
     }
 
-    /** Bonded buds that advertise Maestro and are connected for A2DP or headset audio. */
+    /**
+     * Android has no event for "this device switched to LE Audio" that covers
+     * every case, so check the LE Audio profile every few seconds while connected.
+     */
+    private suspend fun watchLeAudio(address: String) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val adapter = appContext.getSystemService(BluetoothManager::class.java)?.adapter ?: return
+        while (true) {
+            val proxy = proxies[BluetoothProfile.LE_AUDIO]
+                ?: getProxy(adapter, BluetoothProfile.LE_AUDIO)?.also { proxies[BluetoothProfile.LE_AUDIO] = it }
+            val on = proxy?.connectedDevices?.any { it.address == address }
+            if (on != null) _state.update { it.copy(leAudio = on) }
+            delay(LE_AUDIO_POLL_MS)
+        }
+    }
+
+    /** Bonded buds that advertise Maestro and are connected for audio (classic or LE). */
     private suspend fun findConnectedBuds(adapter: BluetoothAdapter): BluetoothDevice? {
         val connected = connectedAudioDevices(adapter)
         return adapter.bondedDevices.firstOrNull { dev ->
@@ -232,7 +253,12 @@ object BudsManager {
 
     private suspend fun connectedAudioDevices(adapter: BluetoothAdapter): Set<String> {
         val result = mutableSetOf<String>()
-        for (profile in listOf(BluetoothProfile.A2DP, BluetoothProfile.HEADSET)) {
+        val profiles = buildList {
+            add(BluetoothProfile.A2DP)
+            add(BluetoothProfile.HEADSET)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(BluetoothProfile.LE_AUDIO)
+        }
+        for (profile in profiles) {
             val proxy = proxies[profile] ?: getProxy(adapter, profile)?.also { proxies[profile] = it } ?: continue
             proxy.connectedDevices.mapTo(result) { it.address }
         }
