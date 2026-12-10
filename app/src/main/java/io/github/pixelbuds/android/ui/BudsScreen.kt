@@ -24,6 +24,8 @@ import androidx.compose.material.icons.rounded.BluetoothDisabled
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.Headset
 import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.NoiseAware
 import androidx.compose.material.icons.rounded.NoiseControlOff
@@ -64,11 +66,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.pixelbuds.android.ANC_ORDER
 import io.github.pixelbuds.android.BudsSettings
 import io.github.pixelbuds.android.BudsState
 import io.github.pixelbuds.android.Link
+import io.github.pixelbuds.android.OtherBuds
 import io.github.pixelbuds.android.R
 import io.github.pixelbuds.android.ancLabel
 import io.github.pixelbuds.android.maestro.AncState
@@ -84,38 +88,146 @@ class BudsActions(
     val openBluetoothSettings: () -> Unit,
 )
 
+/** One pair of earbuds the app can show: the Pixel Buds (full controls) or other buds (battery only). */
+private sealed interface Device {
+    val key: String
+    val name: String
+
+    data class Pixel(override val name: String) : Device {
+        override val key get() = PIXEL_KEY
+    }
+
+    data class Other(val buds: OtherBuds) : Device {
+        override val key get() = buds.address
+        override val name get() = buds.name
+    }
+}
+
+private const val PIXEL_KEY = "pixel"
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun BudsScreen(state: BudsState, actions: BudsActions) {
+fun BudsScreen(
+    state: BudsState,
+    others: List<OtherBuds>,
+    selected: String?,
+    onSelectDevice: (String) -> Unit,
+    actions: BudsActions,
+) {
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val link = state.link
+    val devices = buildList {
+        when (link) {
+            is Link.Connected -> add(Device.Pixel(link.name))
+            is Link.Connecting -> add(Device.Pixel(link.name))
+            else -> {}
+        }
+        others.forEach { add(Device.Other(it)) }
+    }
+    val current = devices.firstOrNull { it.key == selected } ?: devices.firstOrNull()
+
     Scaffold(
         modifier = Modifier.nestedScroll(scroll.nestedScrollConnection),
         topBar = {
             LargeFlexibleTopAppBar(
-                title = {
+                title = { Text(current?.name ?: stringResource(R.string.app_name)) },
+                subtitle = {
                     Text(
-                        when (link) {
-                            is Link.Connected -> link.name
-                            is Link.Connecting -> link.name
-                            else -> stringResource(R.string.app_name)
-                        }
+                        stringResource(
+                            if (current is Device.Other) R.string.status_connected else statusText(link)
+                        )
                     )
                 },
-                subtitle = { Text(stringResource(statusText(link))) },
                 scrollBehavior = scroll,
             )
         },
     ) { padding ->
-        AnimatedContent(
-            targetState = link is Link.Connected,
-            modifier = Modifier.fillMaxSize(),
-            label = "connected",
-        ) { connected ->
-            if (connected) {
-                Controls(state, actions, padding)
-            } else {
-                Status(link, actions, padding)
+        val inner = PaddingValues(bottom = padding.calculateBottomPadding())
+        Column(Modifier.fillMaxSize().padding(top = padding.calculateTopPadding())) {
+            if (devices.size >= 2 && current != null) {
+                DevicePicker(devices, current, onSelectDevice)
+            }
+            AnimatedContent(
+                targetState = current?.key to (link is Link.Connected),
+                modifier = Modifier.fillMaxSize(),
+                label = "device",
+            ) { (key, connected) ->
+                val device = devices.firstOrNull { it.key == key }
+                when {
+                    device is Device.Other -> OtherControls(device.buds, actions, inner)
+                    device is Device.Pixel && connected -> Controls(state, actions, inner)
+                    else -> Status(link, actions, inner)
+                }
+            }
+        }
+    }
+}
+
+/** M3 Expressive connected toggle group that switches between connected earbuds. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun DevicePicker(devices: List<Device>, current: Device, onSelect: (String) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
+    ) {
+        devices.forEachIndexed { i, device ->
+            ToggleButton(
+                checked = device.key == current.key,
+                onCheckedChange = { onSelect(device.key) },
+                shapes = when (i) {
+                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
+                    devices.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
+                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
+                },
+                modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
+            ) {
+                Icon(
+                    if (device is Device.Pixel) Icons.Rounded.Headphones else Icons.Rounded.Headset,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.size(6.dp))
+                Text(device.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** Buds without a known control protocol: Android's battery reading and a way to their settings. */
+@Composable
+private fun OtherControls(buds: OtherBuds, actions: BudsActions, padding: PaddingValues) {
+    LazyColumn(
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 8.dp,
+            bottom = padding.calculateBottomPadding() + 24.dp,
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item("battery") {
+            Row { BatteryTile(R.string.both_earbuds, BatteryCell(buds.battery, false), Modifier.weight(1f)) }
+        }
+        item("info") {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(20.dp)) {
+                    Text(stringResource(R.string.other_title), style = MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        stringResource(R.string.other_body, buds.name),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    FilledTonalButton(onClick = actions.openBluetoothSettings) {
+                        Text(stringResource(R.string.bluetooth_settings))
+                    }
+                }
             }
         }
     }

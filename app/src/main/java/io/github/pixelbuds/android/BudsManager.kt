@@ -3,6 +3,7 @@ package io.github.pixelbuds.android
 import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothClass
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
@@ -74,6 +75,12 @@ data class BudsState(
 )
 
 /**
+ * Earbuds other than Pixel Buds (e.g. Redmi) that are connected for audio.
+ * The app can only read the battery level Android itself gets from them.
+ */
+data class OtherBuds(val name: String, val address: String, val battery: Int?)
+
+/**
  * Owns the Bluetooth session with the buds. It only talks to buds that are
  * already connected for audio, so it never pulls them away from another
  * device. Runs while at least one screen or tile holds it via [acquire].
@@ -84,14 +91,23 @@ object BudsManager {
     private const val RETRY_MS = 5_000L
     private const val LINGER_MS = 15_000L
     private const val LE_AUDIO_POLL_MS = 3_000L
+    private const val OTHERS_POLL_MS = 5_000L
+    private val EARBUD_CLASSES = setOf(
+        BluetoothClass.Device.AUDIO_VIDEO_WEARABLE_HEADSET,
+        BluetoothClass.Device.AUDIO_VIDEO_HANDSFREE,
+        BluetoothClass.Device.AUDIO_VIDEO_HEADPHONES,
+    )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _state = MutableStateFlow(BudsState())
     val state: StateFlow<BudsState> = _state.asStateFlow()
+    private val _others = MutableStateFlow<List<OtherBuds>>(emptyList())
+    val others: StateFlow<List<OtherBuds>> = _others.asStateFlow()
 
     private lateinit var appContext: Context
     private var users = 0
     private var job: Job? = null
+    private var othersJob: Job? = null
     private var stopJob: Job? = null
     private var commands = Channel<SettingValue>(Channel.UNLIMITED)
     private val proxies = mutableMapOf<Int, BluetoothProfile>()
@@ -109,6 +125,7 @@ object BudsManager {
             commands = Channel(Channel.UNLIMITED)
             job = scope.launch { run() }
         }
+        if (othersJob?.isActive != true) othersJob = scope.launch { watchOthers() }
     }
 
     fun release() {
@@ -118,6 +135,8 @@ object BudsManager {
                 delay(LINGER_MS)
                 job?.cancelAndJoin()
                 job = null
+                othersJob?.cancelAndJoin()
+                othersJob = null
                 stopJob = null
                 closeProxies()
             }
@@ -241,6 +260,38 @@ object BudsManager {
             if (on != null) _state.update { it.copy(leAudio = on) }
             delay(LE_AUDIO_POLL_MS)
         }
+    }
+
+    /** Polls for other connected earbuds and the battery level Android has for them. */
+    private suspend fun watchOthers() {
+        while (true) {
+            val adapter = appContext.getSystemService(BluetoothManager::class.java)?.adapter
+            _others.value = if (hasPermission() && adapter != null && adapter.isEnabled) {
+                val connected = connectedAudioDevices(adapter)
+                adapter.bondedDevices
+                    .filter { dev ->
+                        dev.address in connected &&
+                            dev.uuids?.none { it.uuid == MAESTRO_UUID } != false &&
+                            dev.bluetoothClass?.deviceClass in EARBUD_CLASSES
+                    }
+                    .map { OtherBuds(it.alias ?: it.name ?: it.address, it.address, batteryLevel(it)) }
+                    .sortedBy { it.name }
+            } else {
+                emptyList()
+            }
+            delay(OTHERS_POLL_MS)
+        }
+    }
+
+    /**
+     * The battery level Android got from the headset (HFP battery reports).
+     * The getter is hidden from the SDK, so it's read by reflection; null if
+     * unknown or not reachable.
+     */
+    private fun batteryLevel(dev: BluetoothDevice): Int? = try {
+        (dev.javaClass.getMethod("getBatteryLevel").invoke(dev) as Int).takeIf { it in 0..100 }
+    } catch (e: Exception) {
+        null
     }
 
     /** Bonded buds that advertise Maestro and are connected for audio (classic or LE). */

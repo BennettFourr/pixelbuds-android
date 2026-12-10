@@ -7,6 +7,9 @@ sibling of [cosmic-applet-pixelbuds](https://github.com/BennettFourr/cosmic-appl
 - **Noise control:** noise cancellation, adaptive, transparency, off
 - **LE Audio:** shows whether the buds are using LE Audio, and opens their Bluetooth settings to switch it
 - **Settings:** in-ear detection, conversation detection, multipoint, touch controls
+- **Other earbuds** (like the REDMI Clip Neo): shows the battery level Android gets from
+  them. When more than one pair is connected, a toggle at the top switches between them.
+  Their other settings aren't reachable: they don't use a published control protocol
 - **Quick Settings tile:** shows the mode and battery; tap it to cycle noise control
   through the modes in your buds' touch-and-hold cycle (the phone version of
   middle-clicking the panel icon)

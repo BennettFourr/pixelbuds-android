@@ -10,6 +10,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.pixelbuds.android.maestro.SettingValue
 import io.github.pixelbuds.android.ui.BudsActions
@@ -38,7 +41,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             BudsTheme {
                 val state by BudsManager.state.collectAsStateWithLifecycle()
-                BudsScreen(state, actions)
+                val others by BudsManager.others.collectAsStateWithLifecycle()
+                var selected by rememberSaveable { mutableStateOf<String?>(null) }
+                BudsScreen(state, others, selected, { selected = it }, actions)
             }
         }
 

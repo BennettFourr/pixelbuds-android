@@ -27,6 +27,9 @@
     <string name="left">Left</string>
     <string name="right">Right</string>
     <string name="case_label">Case</string>
+    <string name="both_earbuds">Earbuds</string>
+    <string name="other_title">Other settings</string>
+    <string name="other_body">%1$s doesn\'t let other apps change its settings, so only the battery is shown here. It\'s one level for both earbuds, as the buds report it to Android.</string>
     <string name="battery_level">%1$s: %2$d%%</string>
     <string name="battery_charging">%1$s: %2$d%%, charging</string>
     <string name="battery_unknown">%1$s: battery unknown</string>
